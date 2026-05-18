@@ -1,4 +1,4 @@
-import { useState, FormEvent } from 'react';
+import React, { useState, FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { ArrowLeft, AlertTriangle, Search, Loader2, Plus, Shield, Phone } from 'lucide-react';
@@ -8,106 +8,87 @@ export default function EmergencyScreen() {
   const [location, setLocation] = useState('');
   const [emergency, setEmergency] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
+  const [focused, setFocused] = useState(false);
 
   const handleSearch = async (e: FormEvent) => {
     e.preventDefault();
-    if (!location) return;
-
+    if (!location.trim()) return;
     setLoading(true);
     try {
       const { getEmergencyInfo } = await import('../lib/gemini');
       const data = await getEmergencyInfo(location);
-      
-      // 🛡️ SMART MAPPING: AI might return the object directly, or wrap it in an "emergency" key
-      const emergencyData = data?.emergency || data?.emergency_info || data || {};
-      
-      // Check if the object actually has keys before setting it
-      if (Object.keys(emergencyData).length > 0) {
-        setEmergency(emergencyData);
-      } else {
-        setEmergency(null); // Force empty state if AI returns empty object
-      }
-    } catch (error) {
-      console.error("Failed to fetch emergency info", error);
-    } finally {
-      setLoading(false);
-    }
+      setEmergency(data && Object.keys(data).length > 0 ? data : null);
+    } catch { setEmergency(null); }
+    finally { setLoading(false); }
   };
 
+  const contacts = emergency ? [
+    { icon: <Plus size={20} />, bg: '#FEF2F2', color: '#EF4444', title: 'Nearest Hospital', value: emergency.hospital || 'Unavailable' },
+    { icon: <Shield size={20} />, bg: '#EFF6FF', color: '#3B82F6', title: 'Police Station', value: emergency.police || 'Unavailable' },
+    { icon: <Phone size={20} />, bg: '#F0FDF4', color: '#10B981', title: 'Emergency Helpline', value: emergency.helpline || '112' },
+  ] : [];
+
   return (
-    <div className="flex flex-col h-screen bg-[#1E293B] text-white overflow-hidden">
-      <div className="px-6 py-6 flex items-center gap-4 bg-[#1E293B] z-10">
-        <button onClick={() => navigate(-1)} className="p-2 -ml-2 rounded-full hover:bg-slate-800 transition-colors">
-          <ArrowLeft size={24} />
+    <div style={{ minHeight: '100dvh', background: '#F4F8FF', paddingBottom: '6rem' }}>
+      <div style={{
+        background: 'linear-gradient(145deg, #7F1D1D 0%, #DC2626 100%)',
+        padding: '3rem 1.5rem 1.5rem', borderRadius: '0 0 28px 28px',
+        display: 'flex', alignItems: 'center', gap: '0.75rem',
+      }}>
+        <button onClick={() => navigate(-1)} style={{ background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.25)', borderRadius: 10, padding: '0.5rem', cursor: 'pointer', display: 'flex', color: 'white' }}>
+          <ArrowLeft size={18} />
         </button>
-        <h1 className="text-xl font-bold">Emergency Info</h1>
+        <div>
+          <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '0.72rem', color: 'rgba(255,255,255,0.6)', fontWeight: 500 }}>Safety First</p>
+          <h1 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '1.3rem', fontWeight: 800, color: 'white' }}>Emergency Info</h1>
+        </div>
       </div>
 
-      <div className="px-6 pb-4">
-        <form onSubmit={handleSearch} className="relative">
-          <input
-            type="text"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            placeholder="Enter city or location"
-            className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-4 pr-12 py-3 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-400 transition-all"
-          />
-          <button 
-            type="submit"
-            disabled={loading}
-            className="absolute right-2 top-1/2 -translate-y-1/2 p-2 bg-cyan-400 rounded-lg text-slate-900 hover:bg-cyan-500 disabled:opacity-50 transition-colors"
-          >
+      <div style={{ padding: '1.5rem' }}>
+        <form onSubmit={handleSearch} style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem' }}>
+          <input type="text" value={location} onChange={e => setLocation(e.target.value)}
+            onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+            placeholder="Enter city or country"
+            style={{ flex: 1, padding: '0.9rem 1rem', border: `2px solid ${focused ? '#DC2626' : '#E2E8F0'}`, borderRadius: 12, fontSize: '0.88rem', fontFamily: "'Plus Jakarta Sans', sans-serif", outline: 'none', background: focused ? '#FFF5F5' : 'white', color: '#1E293B' }} />
+          <motion.button whileTap={{ scale: 0.97 }} type="submit" disabled={loading}
+            style={{ background: 'linear-gradient(135deg, #7F1D1D, #DC2626)', border: 'none', borderRadius: 12, padding: '0 1.25rem', cursor: 'pointer', display: 'flex', alignItems: 'center', color: 'white', boxShadow: '0 4px 12px rgba(220,38,38,0.3)' }}>
             {loading ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />}
-          </button>
+          </motion.button>
         </form>
-      </div>
 
-      <div className="flex-1 overflow-y-auto px-6 pb-24">
-        {emergency && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="space-y-4"
-          >
-            <div className="bg-slate-800 p-4 rounded-2xl border border-slate-700/50 flex items-center gap-4">
-              <div className="w-12 h-12 bg-red-500/10 rounded-xl flex items-center justify-center shrink-0">
-                <Plus size={24} className="text-red-500" />
-              </div>
-              <div>
-                <h3 className="font-bold text-white">Nearest Hospital</h3>
-                <p className="text-slate-400 text-sm">{emergency?.hospital || emergency?.major_hospital || "Information unavailable"}</p>
-              </div>
-            </div>
+        {loading && <div style={{ textAlign: 'center', padding: '3rem' }}><Loader2 size={32} style={{ color: '#DC2626', animation: 'spin 1s linear infinite' }} /></div>}
 
-            <div className="bg-slate-800 p-4 rounded-2xl border border-slate-700/50 flex items-center gap-4">
-              <div className="w-12 h-12 bg-blue-500/10 rounded-xl flex items-center justify-center shrink-0">
-                <Shield size={24} className="text-blue-500" />
-              </div>
-              <div>
-                <h3 className="font-bold text-white">Police Station</h3>
-                <p className="text-slate-400 text-sm">{emergency?.police || emergency?.police_station || "Information unavailable"}</p>
-              </div>
-            </div>
-
-            <div className="bg-slate-800 p-4 rounded-2xl border border-slate-700/50 flex items-center gap-4">
-              <div className="w-12 h-12 bg-green-500/10 rounded-xl flex items-center justify-center shrink-0">
-                <Phone size={24} className="text-green-500" />
-              </div>
-              <div>
-                <h3 className="font-bold text-white">Emergency Helpline</h3>
-                <p className="text-slate-400 text-sm">{emergency?.helpline || emergency?.helplines?.general_european_emergency || emergency?.helplines?.police || "112"}</p>
-              </div>
-            </div>
+        {emergency && !loading && (
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+            <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '0.75rem', fontWeight: 600, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem' }}>
+              Contacts for {location}
+            </p>
+            {contacts.map((item, i) => (
+              <motion.div key={i} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.1 }}
+                style={{ background: 'white', borderRadius: 20, padding: '1.25rem', boxShadow: '0 2px 12px rgba(26,60,110,0.08)', border: '1px solid #EBF2FF', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                <div style={{ width: 48, height: 48, borderRadius: 16, background: item.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: item.color }}>
+                  {item.icon}
+                </div>
+                <div>
+                  <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '0.7rem', fontWeight: 600, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{item.title}</p>
+                  <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '0.92rem', fontWeight: 600, color: '#1E293B', marginTop: '0.2rem' }}>{item.value}</p>
+                </div>
+              </motion.div>
+            ))}
           </motion.div>
         )}
-        
+
         {!emergency && !loading && (
-          <div className="flex flex-col items-center justify-center h-64 text-slate-500">
-            <AlertTriangle size={48} className="mb-4 opacity-20" />
-            <p>Search for a location to see emergency info</p>
+          <div style={{ textAlign: 'center', paddingTop: '4rem' }}>
+            <div style={{ width: 80, height: 80, borderRadius: '50%', background: '#FEF2F2', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.25rem' }}>
+              <AlertTriangle size={32} style={{ color: '#EF4444' }} />
+            </div>
+            <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '1rem', fontWeight: 700, color: '#1E293B', marginBottom: '0.4rem' }}>Stay Prepared</p>
+            <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '0.82rem', color: '#94A3B8' }}>Search a location to view emergency contacts</p>
           </div>
         )}
       </div>
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
 }

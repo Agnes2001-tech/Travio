@@ -1,27 +1,49 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,700;1,400&display=swap');
 
-@import "tailwindcss";
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --color-travio-bg: #1E293B;
-  --color-travio-cyan: #22d3ee; /* cyan-400 */
-  --color-travio-purple: #a855f7; /* purple-500 */
+:root {
+  --blue:       #1A3C6E;
+  --blue-mid:   #2251A3;
+  --blue-light: #3B82F6;
+  --blue-pale:  #EBF2FF;
+  --blue-bg:    #F4F8FF;
+  --white:      #FFFFFF;
+  --gray-50:    #F8FAFC;
+  --gray-100:   #F1F5F9;
+  --gray-200:   #E2E8F0;
+  --gray-400:   #94A3B8;
+  --gray-600:   #475569;
+  --gray-800:   #1E293B;
+  --red:        #EF4444;
+  --green:      #10B981;
+  --amber:      #F59E0B;
+  --shadow-sm:  0 1px 3px rgba(26,60,110,0.08), 0 1px 2px rgba(26,60,110,0.04);
+  --shadow-md:  0 4px 16px rgba(26,60,110,0.10), 0 2px 6px rgba(26,60,110,0.06);
+  --shadow-lg:  0 8px 32px rgba(26,60,110,0.14), 0 4px 12px rgba(26,60,110,0.08);
+  --radius-sm:  10px;
+  --radius-md:  16px;
+  --radius-lg:  24px;
+  --radius-xl:  32px;
 }
+
+html { scroll-behavior: smooth; }
 
 body {
-  background-color: var(--color-travio-bg);
-  color: white;
-  font-family: var(--font-sans);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  background: var(--blue-bg);
+  color: var(--gray-800);
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
 }
 
-/* Custom scrollbar for horizontal lists */
-.hide-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.hide-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
+::selection { background: rgba(59,130,246,0.15); color: var(--blue); }
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--gray-100); }
+::-webkit-scrollbar-thumb { background: var(--gray-200); border-radius: 4px; }
+
+.hide-scrollbar::-webkit-scrollbar { display: none; }
+.hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+input[type="date"] { color-scheme: light; }

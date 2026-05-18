@@ -1,272 +1,294 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plane, Bed, MapPin, Cloud, AlertTriangle, ArrowLeft, Star, Clock, AlertCircle, Phone, Shield, Plus } from 'lucide-react';
-import clsx from 'clsx';
-import { TripData } from '../lib/gemini';
+import { Plane, Bed, MapPin, Cloud, AlertTriangle, CalendarDays, ArrowLeft, Star, Clock, AlertCircle, Phone, Shield, Plus } from 'lucide-react';
+
+const tabs = [
+  { id: 'itinerary', label: 'Itinerary', icon: CalendarDays },
+  { id: 'flights',   label: 'Flights',   icon: Plane },
+  { id: 'hotels',    label: 'Hotels',    icon: Bed },
+  { id: 'places',    label: 'Places',    icon: MapPin },
+  { id: 'weather',   label: 'Weather',   icon: Cloud },
+  { id: 'emergency', label: 'Help',      icon: AlertTriangle },
+] as const;
+
+const cs: React.CSSProperties = {
+  background: 'white', borderRadius: 20, padding: '1.25rem',
+  boxShadow: '0 2px 12px rgba(26,60,110,0.08)',
+  border: '1px solid #EBF2FF', marginBottom: '0.75rem',
+};
+
+const font = "'Plus Jakarta Sans', sans-serif";
+
+const SL = ({ t }: { t: string }) => (
+  <p style={{ fontFamily: font, fontSize: '0.75rem', fontWeight: 600, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem' }}>{t}</p>
+);
+
+function buildItinerary(places: any[], days: number, dest: string) {
+  const slots = [
+    { label: 'Morning',   icon: '🌅', time: '9:00 AM' },
+    { label: 'Afternoon', icon: '☀️', time: '1:00 PM' },
+    { label: 'Evening',   icon: '🌆', time: '6:00 PM' },
+  ];
+  const fb = [
+    `Explore the local neighbourhood of ${dest}`,
+    'Visit a local market or food street',
+    'Try a traditional local meal',
+    'Visit a local café or rooftop bar',
+    'Evening stroll through the city centre',
+    'Shopping at local stores',
+    'Museum or cultural centre visit',
+    'Relaxing day at a park or waterfront',
+    'Day trip to a nearby attraction',
+    'Last-minute shopping and packing',
+  ];
+  return Array.from({ length: days }, (_, d) => ({
+    day: d + 1,
+    title: d === 0 ? 'Arrival Day' : d === days - 1 ? 'Departure Day' : `Day ${d + 1}`,
+    slots: slots.map((s, j) => {
+      const p = places[d % Math.max(places.length, 1)];
+      return {
+        ...s,
+        activity:    j === 0 && p ? `Visit ${p.name}` : fb[(d * 3 + j) % fb.length],
+        description: j === 0 && p ? (p.description || `Explore this iconic attraction in ${dest}.`) : null,
+      };
+    }),
+  }));
+}
 
 export default function ResultsScreen() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  // Using 'any' here temporarily because the AI broke our strict TripData interface
-  const { data, destination } = location.state as { data: any; destination: string } || {};
-  const [activeTab, setActiveTab] = useState<'flights' | 'hotels' | 'places' | 'weather' | 'emergency'>('flights');
+  const location  = useLocation();
+  const navigate  = useNavigate();
+  const { data, from, destination, days } = (location.state as any) || {};
+  const [activeTab,   setActiveTab]   = useState<typeof tabs[number]['id']>('itinerary');
+  const [expandedDay, setExpandedDay] = useState<number | null>(0);
 
-  console.log("AI Returned This Data: ", data);
-
-  useEffect(() => {
-    if (!data) {
-      navigate('/home');
-    }
-  }, [data, navigate]);
-
+  useEffect(() => { if (!data) navigate('/home'); }, [data, navigate]);
   if (!data) return null;
 
-  // --- SMART MAPPING: Extract data using either the strict schema OR the AI's custom keys ---
-  const flightsList = data?.flights || [];
-  const hotelsList = data?.hotels || [];
-  const placesList = data?.places || data?.places_to_visit || [];
-  const weatherData = data?.weather || data?.current_typical_weather_forecast || {};
-  const emergencyData = data?.emergency || data?.emergency_info || {};
-  
-  // Handle the obstruction whether the AI returned an object or a flat string
-  let hasIssue = false;
-  let issueMessage = "";
-  const obsData = data?.obstruction || data?.travel_obstruction;
-  if (typeof obsData === 'string') {
-     hasIssue = !obsData.toLowerCase().includes('no currently') && !obsData.toLowerCase().includes('no major');
-     issueMessage = obsData;
+  const flights:   any[] = data?.flights || [];
+  const hotels:    any[] = data?.hotels  || [];
+  const places:    any[] = data?.places  || data?.places_to_visit || [];
+  const weather          = data?.weather || data?.current_typical_weather_forecast || {};
+  const emergency        = data?.emergency || data?.emergency_info || {};
+  const numDays          = parseInt(days) || 3;
+  const itinerary        = buildItinerary(places, numDays, destination);
+
+  let hasIssue = false, issueMsg = '';
+  const obs = data?.obstruction || data?.travel_obstruction;
+  if (typeof obs === 'string') {
+    hasIssue = !obs.toLowerCase().includes('no currently') && !obs.toLowerCase().includes('no major');
+    issueMsg = obs;
   } else {
-     hasIssue = obsData?.hasObstruction || false;
-     issueMessage = obsData?.message || "";
+    hasIssue = obs?.hasObstruction || false;
+    issueMsg = obs?.message || '';
   }
 
-  const tabs = [
-    { id: 'flights', label: 'Flights', icon: Plane },
-    { id: 'hotels', label: 'Hotels', icon: Bed },
-    { id: 'places', label: 'Places', icon: MapPin },
-    { id: 'weather', label: 'Weather', icon: Cloud },
-    { id: 'emergency', label: 'Emergency', icon: AlertTriangle },
-  ] as const;
+  const eContacts = [
+    { icon: <Plus size={18} />,   bg: '#FEF2F2', color: '#EF4444', title: 'Nearest Hospital',    val: emergency?.hospital || emergency?.major_hospital || 'Unavailable' },
+    { icon: <Shield size={18} />, bg: '#EFF6FF', color: '#3B82F6', title: 'Police Station',       val: emergency?.police   || emergency?.police_station  || 'Unavailable' },
+    { icon: <Phone size={18} />,  bg: '#F0FDF4', color: '#10B981', title: 'Emergency Helpline',   val: emergency?.helpline || emergency?.helplines?.police || '112' },
+  ];
 
   return (
-    <div className="flex flex-col h-full bg-[#1E293B] text-white pb-24">
-      {/* Header */}
-      <div className="px-6 pt-6 pb-4 flex items-center gap-4 bg-[#1E293B] z-10 sticky top-0">
-        <button onClick={() => navigate('/home')} className="p-2 -ml-2 rounded-full hover:bg-slate-800 transition-colors">
-          <ArrowLeft size={24} />
-        </button>
-        <div>
-          <h1 className="text-xl font-bold">Trip to {destination}</h1>
-          <p className="text-slate-400 text-xs">Generated Itinerary</p>
+    <div style={{ minHeight: '100dvh', background: '#F4F8FF', paddingBottom: '6rem' }}>
+
+      {/* ── Header ── */}
+      <div style={{ background: 'linear-gradient(145deg, #1A3C6E 0%, #2251A3 100%)', padding: '3rem 1.5rem 1.25rem', borderRadius: '0 0 28px 28px', position: 'sticky', top: 0, zIndex: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
+          <button onClick={() => navigate('/home')} style={{ background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.25)', borderRadius: 10, padding: '0.5rem', cursor: 'pointer', display: 'flex', color: 'white' }}>
+            <ArrowLeft size={18} />
+          </button>
+          <div>
+            <p style={{ fontFamily: font, fontSize: '0.72rem', color: 'rgba(255,255,255,0.6)', fontWeight: 500 }}>{from} → {destination} · {days} days</p>
+            <h1 style={{ fontFamily: font, fontSize: '1.3rem', fontWeight: 800, color: 'white' }}>Your Trip Plan ✈️</h1>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: '0.25rem', overflowX: 'auto' }} className="hide-scrollbar">
+          {tabs.map(tab => {
+            const Icon   = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button key={tab.id} onClick={() => setActiveTab(tab.id)} style={{ flex: '1 0 auto', background: active ? 'white' : 'rgba(255,255,255,0.12)', border: 'none', borderRadius: 10, padding: '0.55rem 0.6rem', cursor: 'pointer', transition: 'all 0.2s', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', color: active ? '#1A3C6E' : 'rgba(255,255,255,0.75)' }}>
+                <Icon size={14} />
+                <span style={{ fontFamily: font, fontSize: '0.58rem', fontWeight: 600, whiteSpace: 'nowrap' }}>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Obstruction Alert */}
-      {hasIssue && (
-        <motion.div 
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mx-6 mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-start gap-3"
-        >
-          <AlertCircle className="text-red-400 shrink-0 mt-0.5" size={20} />
-          <div>
-            <h3 className="font-bold text-red-400 text-sm mb-1">Travel Alert</h3>
-            <p className="text-red-200 text-xs leading-relaxed">{issueMessage}</p>
-          </div>
-        </motion.div>
-      )}
+      {/* ── Content ── */}
+      <div style={{ padding: '1.25rem 1.5rem' }}>
 
-      {/* Tabs */}
-      <div className="px-6 mb-6 overflow-x-auto hide-scrollbar flex gap-6 border-b border-slate-700/50">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={clsx(
-              "pb-3 text-sm font-medium whitespace-nowrap relative transition-colors",
-              activeTab === tab.id ? "text-white" : "text-slate-400 hover:text-slate-200"
-            )}
-          >
-            {tab.label}
-            {activeTab === tab.id && (
-              <motion.div
-                layoutId="activeTab"
-                className="absolute bottom-0 left-0 right-0 h-0.5 bg-cyan-400 rounded-full"
-              />
-            )}
-          </button>
-        ))}
-      </div>
+        {hasIssue && (
+          <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 16, padding: '1rem', marginBottom: '1rem', display: 'flex', gap: '0.75rem' }}>
+            <AlertCircle size={16} style={{ color: '#EF4444', flexShrink: 0, marginTop: 2 }} />
+            <div>
+              <p style={{ fontFamily: font, fontSize: '0.78rem', fontWeight: 700, color: '#EF4444', marginBottom: '0.25rem' }}>Travel Alert</p>
+              <p style={{ fontFamily: font, fontSize: '0.75rem', color: '#7F1D1D', lineHeight: 1.5 }}>{issueMsg}</p>
+            </div>
+          </motion.div>
+        )}
 
-      {/* Content */}
-      <div className="px-6 flex-1 overflow-y-auto">
         <AnimatePresence mode="wait">
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            transition={{ duration: 0.2 }}
-            className="space-y-4"
-          >
+          <motion.div key={activeTab} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.22 }}>
+
+            {/* ITINERARY */}
+            {activeTab === 'itinerary' && (
+              <div>
+                <SL t={`${numDays}-Day Itinerary · ${destination}`} />
+                {itinerary.map((day, i) => (
+                  <div key={i} style={{ marginBottom: '0.75rem' }}>
+                    <button onClick={() => setExpandedDay(expandedDay === i ? null : i)} style={{ width: '100%', background: expandedDay === i ? 'linear-gradient(135deg, #1A3C6E, #2251A3)' : 'white', border: expandedDay === i ? '2px solid transparent' : '2px solid #EBF2FF', borderRadius: expandedDay === i ? '16px 16px 0 0' : 16, padding: '1rem 1.25rem', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: '0 2px 12px rgba(26,60,110,0.08)', transition: 'all 0.25s' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        <div style={{ width: 36, height: 36, borderRadius: 10, background: expandedDay === i ? 'rgba(255,255,255,0.2)' : '#EBF2FF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: font, fontSize: '0.78rem', fontWeight: 800, color: expandedDay === i ? 'white' : '#1A3C6E' }}>
+                          {day.day}
+                        </div>
+                        <div style={{ textAlign: 'left' }}>
+                          <p style={{ fontFamily: font, fontSize: '0.9rem', fontWeight: 700, color: expandedDay === i ? 'white' : '#1E293B' }}>{day.title}</p>
+                          <p style={{ fontFamily: font, fontSize: '0.7rem', color: expandedDay === i ? 'rgba(255,255,255,0.65)' : '#94A3B8' }}>{day.slots.length} activities planned</p>
+                        </div>
+                      </div>
+                      <span style={{ fontSize: '0.8rem', color: expandedDay === i ? 'white' : '#94A3B8' }}>{expandedDay === i ? '▲' : '▼'}</span>
+                    </button>
+                    <AnimatePresence>
+                      {expandedDay === i && (
+                        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.25 }} style={{ background: 'white', borderRadius: '0 0 16px 16px', border: '2px solid #EBF2FF', borderTop: 'none', overflow: 'hidden' }}>
+                          {day.slots.map((slot, j) => (
+                            <div key={j} style={{ padding: '1rem 1.25rem', borderTop: j > 0 ? '1px solid #F1F5F9' : 'none', display: 'flex', gap: '1rem', alignItems: 'flex-start' }}>
+                              <div style={{ flexShrink: 0, width: 52, textAlign: 'center' }}>
+                                <div style={{ fontSize: '1.2rem', marginBottom: '0.2rem' }}>{slot.icon}</div>
+                                <p style={{ fontFamily: font, fontSize: '0.6rem', fontWeight: 600, color: '#94A3B8' }}>{slot.time}</p>
+                              </div>
+                              <div style={{ width: 2, background: '#EBF2FF', borderRadius: 2, alignSelf: 'stretch', flexShrink: 0 }} />
+                              <div style={{ flex: 1 }}>
+                                <p style={{ fontFamily: font, fontSize: '0.85rem', fontWeight: 600, color: '#1E293B', marginBottom: slot.description ? '0.3rem' : 0 }}>{slot.label}: {slot.activity}</p>
+                                {slot.description && <p style={{ fontFamily: font, fontSize: '0.75rem', color: '#64748B', lineHeight: 1.5 }}>{slot.description}</p>}
+                              </div>
+                            </div>
+                          ))}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {/* FLIGHTS */}
             {activeTab === 'flights' && (
-              <div className="space-y-4">
-                {flightsList.length > 0 ? (
-                  flightsList.map((flight: any, index: number) => (
-                    <div key={index} className="bg-slate-800 p-4 rounded-2xl border border-slate-700/50 flex flex-col gap-4">
-                      <div className="flex justify-between items-start">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-slate-700 rounded-full flex items-center justify-center">
-                            <Plane size={20} className="text-cyan-400" />
-                          </div>
-                          <div>
-                            <h3 className="font-bold">{flight?.airline || "Unknown Airline"}</h3>
-                            <p className="text-slate-400 text-xs">{flight?.flightNumber || flight?.flight_number || "N/A"}</p>
-                          </div>
+              <div>
+                <SL t={`${flights.length} Options · ${from} → ${destination}`} />
+                {flights.length > 0 ? flights.map((f: any, i: number) => (
+                  <div key={i} style={cs}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        <div style={{ width: 42, height: 42, borderRadius: 12, background: '#EBF2FF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Plane size={18} style={{ color: '#2251A3', transform: 'rotate(-45deg)' }} />
                         </div>
-                        <span className="bg-slate-700/50 text-cyan-400 text-xs font-medium px-2 py-1 rounded-md max-w-[100px] text-center truncate">
-                          {flight?.type || "Standard"}
-                        </span>
-                      </div>
-                      
-                      <div className="flex justify-between items-center pt-2 border-t border-slate-700/50">
-                        <div className="flex items-center gap-2 text-slate-300 text-sm">
-                          <Clock size={16} />
-                          <span>{flight?.duration || "--"}</span>
+                        <div>
+                          <p style={{ fontFamily: font, fontSize: '0.9rem', fontWeight: 700, color: '#1E293B' }}>{f?.airline || 'Unknown'}</p>
+                          <p style={{ fontFamily: font, fontSize: '0.72rem', color: '#94A3B8' }}>{f?.flightNumber || f?.flight_number || 'N/A'}</p>
                         </div>
-                        <span className="text-xl font-bold">₹{(flight?.price || flight?.price_inr)?.toLocaleString() || "N/A"}</span>
                       </div>
+                      <span style={{ background: '#EBF2FF', borderRadius: 8, padding: '0.25rem 0.6rem', fontFamily: font, fontSize: '0.65rem', fontWeight: 600, color: '#2251A3' }}>{f?.type || 'Standard'}</span>
                     </div>
-                  ))
-                ) : (
-                  <p className="text-slate-400 text-center py-8">No flight information available.</p>
-                )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '0.75rem', borderTop: '1px solid #F1F5F9' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <Clock size={14} style={{ color: '#94A3B8' }} />
+                        <span style={{ fontFamily: font, fontSize: '0.78rem', color: '#475569' }}>{f?.duration || '--'}</span>
+                      </div>
+                      <span style={{ fontFamily: font, fontSize: '1.2rem', fontWeight: 800, color: '#1A3C6E' }}>₹{(f?.price || f?.price_inr)?.toLocaleString() || 'N/A'}</span>
+                    </div>
+                  </div>
+                )) : <p style={{ fontFamily: font, fontSize: '0.85rem', color: '#94A3B8', textAlign: 'center', padding: '2rem 0' }}>No flight data available.</p>}
               </div>
             )}
 
             {/* HOTELS */}
             {activeTab === 'hotels' && (
-              <div className="space-y-4">
-                {hotelsList.length > 0 ? (
-                  hotelsList.map((hotel: any, index: number) => {
-                    // The AI returned amenities as a single comma-separated string instead of an array! We fix it here:
-                    const amenitiesArray = Array.isArray(hotel?.amenities) 
-                      ? hotel.amenities 
-                      : (typeof hotel?.amenities === 'string' ? hotel.amenities.split(',') : []);
-
-                    return (
-                      <div key={index} className="bg-slate-800 p-4 rounded-2xl border border-slate-700/50">
-                        <div className="flex justify-between items-start mb-2">
-                          <h3 className="font-bold text-lg">{hotel?.name || "Hotel Option"}</h3>
-                          <div className="flex items-center gap-1 bg-yellow-500/10 px-2 py-1 rounded-md">
-                            <Star size={14} className="text-yellow-400 fill-yellow-400" />
-                            <span className="text-yellow-400 text-xs font-bold">{hotel?.rating || "N/A"}</span>
-                          </div>
-                        </div>
-                        
-                        <div className="flex flex-wrap gap-2 mb-4">
-                          {amenitiesArray.slice(0, 3).map((amenity: string, i: number) => (
-                            <span key={i} className="text-xs text-slate-400 bg-slate-900 px-2 py-1 rounded-md">
-                              {amenity.trim()}
-                            </span>
-                          ))}
-                        </div>
-
-                        <div className="flex justify-between items-center pt-3 border-t border-slate-700/50">
-                          <span className="text-slate-400 text-xs">per night</span>
-                          <span className="text-xl font-bold">₹{(hotel?.pricePerNight || hotel?.price_per_night_inr)?.toLocaleString() || "N/A"}</span>
+              <div>
+                <SL t={`${hotels.length} Properties`} />
+                {hotels.map((h: any, i: number) => {
+                  const am = Array.isArray(h?.amenities) ? h.amenities : (typeof h?.amenities === 'string' ? h.amenities.split(',') : []);
+                  return (
+                    <div key={i} style={cs}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
+                        <p style={{ fontFamily: font, fontSize: '1rem', fontWeight: 700, color: '#1E293B' }}>{h?.name}</p>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', background: '#FFFBEB', borderRadius: 8, padding: '0.2rem 0.5rem' }}>
+                          <Star size={12} style={{ color: '#F59E0B', fill: '#F59E0B' }} />
+                          <span style={{ fontFamily: font, fontSize: '0.75rem', fontWeight: 700, color: '#92400E' }}>{h?.rating}</span>
                         </div>
                       </div>
-                    );
-                  })
-                ) : (
-                   <p className="text-slate-400 text-center py-8">No hotel information available.</p>
-                )}
+                      <div style={{ display: 'flex', flexWrap: 'wrap' as const, gap: '0.35rem', marginBottom: '0.75rem' }}>
+                        {am.slice(0, 4).map((a: string, j: number) => (
+                          <span key={j} style={{ background: '#F1F5F9', borderRadius: 8, padding: '0.2rem 0.6rem', fontFamily: font, fontSize: '0.65rem', color: '#475569', fontWeight: 500 }}>{a.trim()}</span>
+                        ))}
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '0.75rem', borderTop: '1px solid #F1F5F9' }}>
+                        <span style={{ fontFamily: font, fontSize: '0.75rem', color: '#94A3B8' }}>per night</span>
+                        <span style={{ fontFamily: font, fontSize: '1.2rem', fontWeight: 800, color: '#1A3C6E' }}>₹{(h?.pricePerNight || h?.price_per_night_inr)?.toLocaleString() || 'N/A'}</span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
             {/* PLACES */}
             {activeTab === 'places' && (
-              <div className="space-y-4">
-                {placesList.length > 0 ? (
-                  placesList.map((place: any, index: number) => (
-                    <div key={index} className="bg-slate-800 p-4 rounded-2xl border border-slate-700/50 relative overflow-hidden">
-                      <div className="absolute top-0 right-0 p-4">
-                        <div className="w-8 h-8 bg-cyan-400/10 rounded-full flex items-center justify-center">
-                          <MapPin size={16} className="text-cyan-400" />
+              <div>
+                <SL t={`${places.length} Experiences`} />
+                {places.map((p: any, i: number) => (
+                  <div key={i} style={cs}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.4rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <MapPin size={15} style={{ color: '#2251A3', flexShrink: 0 }} />
+                        <p style={{ fontFamily: font, fontSize: '0.95rem', fontWeight: 700, color: '#1E293B' }}>{p?.name}</p>
+                      </div>
+                      {p?.rating && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                          <Star size={12} style={{ color: '#F59E0B', fill: '#F59E0B' }} />
+                          <span style={{ fontFamily: font, fontSize: '0.75rem', fontWeight: 600, color: '#92400E' }}>{p.rating}</span>
                         </div>
-                      </div>
-                      
-                      <h3 className="font-bold text-lg mb-1 pr-10">{place?.name || "Location"}</h3>
-                      <div className="flex items-center gap-1 mb-3">
-                        <Star size={14} className="text-yellow-400 fill-yellow-400" />
-                        <span className="text-slate-300 text-xs">{place?.rating || "N/A"} / 5</span>
-                      </div>
-                      
-                      <p className="text-slate-400 text-sm leading-relaxed">
-                        {place?.description || "No description available."}
-                      </p>
+                      )}
                     </div>
-                  ))
-                ) : (
-                   <p className="text-slate-400 text-center py-8">No places information available.</p>
-                )}
+                    <p style={{ fontFamily: font, fontSize: '0.8rem', color: '#64748B', lineHeight: 1.6 }}>{p?.description}</p>
+                  </div>
+                ))}
               </div>
             )}
 
             {/* WEATHER */}
             {activeTab === 'weather' && (
-              <div className="flex flex-col items-center justify-center py-12 text-center space-y-6">
-                <div className="w-32 h-32 bg-slate-800 rounded-full flex items-center justify-center relative">
-                  <Cloud size={64} className="text-cyan-400" />
-                  <div className="absolute top-0 right-0 w-10 h-10 bg-yellow-400 rounded-full blur-xl opacity-20" />
-                </div>
-                
-                <div>
-                  <h2 className="text-4xl font-bold mb-2">{weatherData?.temperature || "--°C"}</h2>
-                  <p className="text-xl text-cyan-400 font-medium">{weatherData?.condition || weatherData?.conditions || "Unknown"}</p>
-                  <p className="text-slate-400 mt-2 max-w-xs mx-auto">{weatherData?.summary || weatherData?.wind || "Weather data unavailable"}</p>
-                </div>
+              <div style={{ ...cs, textAlign: 'center', padding: '2.5rem 1.5rem' }}>
+                <div style={{ width: 80, height: 80, borderRadius: '50%', background: 'linear-gradient(135deg, #EBF2FF, #DBEAFE)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.25rem', fontSize: '2.5rem' }}>🌤️</div>
+                <SL t="Current Conditions" />
+                <p style={{ fontFamily: font, fontSize: '3rem', fontWeight: 800, color: '#1A3C6E', lineHeight: 1, marginBottom: '0.5rem' }}>{weather?.temperature || '--°C'}</p>
+                <p style={{ fontFamily: font, fontSize: '1.1rem', fontWeight: 600, color: '#2251A3', marginBottom: '0.75rem' }}>{weather?.condition || weather?.conditions || 'Unknown'}</p>
+                <p style={{ fontFamily: font, fontSize: '0.82rem', color: '#64748B', lineHeight: 1.6, maxWidth: 280, margin: '0 auto' }}>{weather?.summary || weather?.wind || 'Weather data unavailable'}</p>
               </div>
             )}
 
             {/* EMERGENCY */}
             {activeTab === 'emergency' && (
-              <div className="space-y-4">
-                <div className="bg-slate-800 p-4 rounded-2xl border border-slate-700/50 flex items-center gap-4">
-                  <div className="w-12 h-12 bg-red-500/10 rounded-xl flex items-center justify-center shrink-0">
-                    <Plus size={24} className="text-red-500" />
+              <div>
+                <SL t="Emergency Contacts" />
+                {eContacts.map((item, i) => (
+                  <div key={i} style={{ ...cs, display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                    <div style={{ width: 44, height: 44, borderRadius: 14, background: item.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: item.color }}>
+                      {item.icon}
+                    </div>
+                    <div>
+                      <p style={{ fontFamily: font, fontSize: '0.72rem', fontWeight: 600, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{item.title}</p>
+                      <p style={{ fontFamily: font, fontSize: '0.88rem', fontWeight: 500, color: '#1E293B', marginTop: '0.2rem' }}>{item.val}</p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="font-bold text-white">Nearest Hospital</h3>
-                    <p className="text-slate-400 text-sm">{emergencyData?.hospital || emergencyData?.major_hospital || "Information unavailable"}</p>
-                  </div>
-                </div>
-
-                <div className="bg-slate-800 p-4 rounded-2xl border border-slate-700/50 flex items-center gap-4">
-                  <div className="w-12 h-12 bg-blue-500/10 rounded-xl flex items-center justify-center shrink-0">
-                    <Shield size={24} className="text-blue-500" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-white">Police Station</h3>
-                    <p className="text-slate-400 text-sm">{emergencyData?.police || emergencyData?.police_station || "Information unavailable"}</p>
-                  </div>
-                </div>
-
-                <div className="bg-slate-800 p-4 rounded-2xl border border-slate-700/50 flex items-center gap-4">
-                  <div className="w-12 h-12 bg-green-500/10 rounded-xl flex items-center justify-center shrink-0">
-                    <Phone size={24} className="text-green-500" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-white">Emergency Helpline</h3>
-                    {/* Maps AI's nested helplines object if the normal string isn't there */}
-                    <p className="text-slate-400 text-sm">{emergencyData?.helpline || emergencyData?.helplines?.general_european_emergency || emergencyData?.helplines?.police || "112"}</p>
-                  </div>
-                </div>
+                ))}
               </div>
             )}
+
           </motion.div>
         </AnimatePresence>
       </div>

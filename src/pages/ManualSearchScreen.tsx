@@ -1,7 +1,17 @@
-import { useState, FormEvent } from 'react';
+import React, { useState, FormEvent } from 'react';
 import { ArrowLeft, Search, PlaneTakeoff, PlaneLanding, Calendar, Loader2, Plane, Clock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
+
+const inputStyle = (focused: boolean): React.CSSProperties => ({
+  width: '100%', padding: '0.9rem 1rem 0.9rem 2.8rem',
+  border: `2px solid ${focused ? '#2251A3' : '#E2E8F0'}`,
+  borderRadius: 12, fontSize: '0.88rem',
+  fontFamily: "'Plus Jakarta Sans', sans-serif",
+  outline: 'none', transition: 'all 0.2s',
+  background: focused ? '#F4F8FF' : '#F8FAFC',
+  color: '#1E293B',
+});
 
 export default function ManualSearchScreen() {
   const navigate = useNavigate();
@@ -10,98 +20,65 @@ export default function ManualSearchScreen() {
   const [date, setDate] = useState('');
   const [loading, setLoading] = useState(false);
   const [flights, setFlights] = useState<any[] | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
 
   const handleSearch = async (e: FormEvent) => {
     e.preventDefault();
-    if (!from || !to || !date) return;
-
-    setLoading(true);
-    setFlights(null);
+    setLoading(true); setFlights(null);
     try {
       const { getFlights } = await import('../lib/gemini');
       const data = await getFlights(from, to, date);
-      
-      // 🛡️ SMART MAPPING: Handle arrays wrapped inside an object
-      const flightsArray = Array.isArray(data) ? data : (data?.flights || []);
-      setFlights(flightsArray);
-    } catch (error) {
-      console.error("Failed to fetch flights", error);
-    } finally {
-      setLoading(false);
-    }
+      setFlights(Array.isArray(data) ? data : ((data as any)?.flights || []));
+    } catch { setFlights([]); }
+    finally { setLoading(false); }
   };
 
   return (
-    <div className="flex flex-col h-screen bg-[#1E293B] text-white overflow-hidden">
-      <div className="px-6 py-6 flex items-center gap-4 bg-[#1E293B] z-10 sticky top-0">
-        <button onClick={() => navigate(-1)} className="p-2 -ml-2 rounded-full hover:bg-slate-800 transition-colors">
-          <ArrowLeft size={24} />
-        </button>
-        <h1 className="text-xl font-bold">Flight Search</h1>
+    <div style={{ minHeight: '100dvh', background: '#F4F8FF', paddingBottom: '6rem' }}>
+      <div style={{
+        background: 'linear-gradient(145deg, #1A3C6E 0%, #2251A3 100%)',
+        padding: '3rem 1.5rem 1.5rem', borderRadius: '0 0 28px 28px',
+        display: 'flex', alignItems: 'center', gap: '0.75rem',
+      }}>
+        <button onClick={() => navigate(-1)} style={{
+          background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.25)',
+          borderRadius: 10, padding: '0.5rem', cursor: 'pointer', display: 'flex', color: 'white',
+        }}><ArrowLeft size={18} /></button>
+        <div>
+          <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '0.72rem', color: 'rgba(255,255,255,0.6)', fontWeight: 500 }}>Search</p>
+          <h1 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '1.3rem', fontWeight: 800, color: 'white' }}>Flight Search</h1>
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 pb-20">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="bg-slate-800/50 p-6 rounded-3xl border border-slate-700/50 backdrop-blur-sm mb-8"
-        >
-          <form onSubmit={handleSearch} className="space-y-6">
-            <div className="space-y-4">
-              <div className="relative group">
-                <label className="text-xs text-slate-400 ml-4 mb-1 block">From</label>
-                <div className="relative">
-                  <PlaneTakeoff className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-cyan-400 transition-colors" size={20} />
-                  <input
-                    type="text"
-                    value={from}
-                    onChange={(e) => setFrom(e.target.value)}
-                    placeholder="Origin City"
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-12 pr-4 py-4 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-400 transition-all"
-                    required
-                  />
+      <div style={{ padding: '1.5rem' }}>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
+          style={{ background: 'white', borderRadius: 24, padding: '1.5rem', boxShadow: '0 4px 24px rgba(26,60,110,0.1)', border: '1px solid #EBF2FF', marginBottom: '1.5rem' }}>
+          <form onSubmit={handleSearch} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {[
+              { key: 'from', label: 'From', icon: PlaneTakeoff, val: from, set: setFrom, placeholder: 'Origin city' },
+              { key: 'to', label: 'To', icon: PlaneLanding, val: to, set: setTo, placeholder: 'Destination city' },
+              { key: 'date', label: 'Date', icon: Calendar, val: date, set: setDate, placeholder: '', type: 'date' },
+            ].map(({ key, label, icon: Icon, val, set, placeholder, type }) => (
+              <div key={key}>
+                <label style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '0.75rem', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '0.4rem' }}>{label}</label>
+                <div style={{ position: 'relative' }}>
+                  <Icon size={15} style={{ position: 'absolute', left: '0.9rem', top: '50%', transform: 'translateY(-50%)', color: focused === key ? '#2251A3' : '#94A3B8', transition: 'color 0.2s', zIndex: 1 }} />
+                  <input type={type || 'text'} value={val} onChange={e => set(e.target.value)}
+                    onFocus={() => setFocused(key)} onBlur={() => setFocused(null)}
+                    placeholder={placeholder} required style={inputStyle(focused === key)} />
                 </div>
               </div>
-
-              <div className="relative group">
-                <label className="text-xs text-slate-400 ml-4 mb-1 block">To</label>
-                <div className="relative">
-                  <PlaneLanding className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-cyan-400 transition-colors" size={20} />
-                  <input
-                    type="text"
-                    value={to}
-                    onChange={(e) => setTo(e.target.value)}
-                    placeholder="Destination City"
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-12 pr-4 py-4 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-400 transition-all"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="relative group">
-                <label className="text-xs text-slate-400 ml-4 mb-1 block">Date</label>
-                <div className="relative">
-                  <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-cyan-400 transition-colors" size={20} />
-                  <input
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-12 pr-4 py-4 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-400 transition-all [color-scheme:dark]"
-                    required
-                  />
-                </div>
-              </div>
-            </div>
-
-            <motion.button
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              type="submit"
-              disabled={loading}
-              className="w-full bg-cyan-400 hover:bg-cyan-500 text-slate-900 font-bold py-4 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-cyan-400/20 transition-all disabled:opacity-70"
-            >
-              {loading ? <Loader2 size={20} className="animate-spin" /> : <Search size={20} />}
+            ))}
+            <motion.button whileTap={{ scale: 0.98 }} type="submit" disabled={loading}
+              style={{
+                background: loading ? '#94A3B8' : 'linear-gradient(135deg, #1A3C6E, #2251A3)',
+                border: 'none', borderRadius: 14, color: 'white', padding: '1rem',
+                fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '0.9rem', fontWeight: 600,
+                cursor: loading ? 'not-allowed' : 'pointer',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
+                boxShadow: '0 4px 16px rgba(34,81,163,0.3)', marginTop: '0.25rem',
+              }}>
+              {loading ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
               {loading ? 'Searching...' : 'Search Flights'}
             </motion.button>
           </form>
@@ -109,63 +86,42 @@ export default function ManualSearchScreen() {
 
         <AnimatePresence>
           {flights && flights.length > 0 && (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 20 }}
-              className="space-y-4"
-            >
-              <h2 className="text-lg font-bold mb-4">Available Flights</h2>
-              {flights.map((flight: any, index: number) => {
-                 // Normalize price
-                 const price = flight?.price || flight?.price_inr || 0;
-                 return (
-                  <motion.div
-                    key={index}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.1 }}
-                    className="bg-slate-800 p-4 rounded-2xl border border-slate-700/50 flex flex-col gap-4"
-                  >
-                    <div className="flex justify-between items-start">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-slate-700 rounded-full flex items-center justify-center">
-                          <Plane size={20} className="text-cyan-400" />
-                        </div>
-                        <div>
-                          <h3 className="font-bold">{flight?.airline || "Unknown Airline"}</h3>
-                          <p className="text-slate-400 text-xs">{flight?.flightNumber || flight?.flight_number || "N/A"}</p>
-                        </div>
-                      </div>
-                      <span className="bg-slate-700/50 text-cyan-400 text-xs font-medium px-2 py-1 rounded-md max-w-[100px] text-center truncate">
-                        {flight?.type || "Standard"}
-                      </span>
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+              <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '0.75rem', fontWeight: 600, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem' }}>
+                {flights.length} Flights Found
+              </p>
+              {flights.map((f: any, i: number) => (
+                <motion.div key={i} initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }}
+                  style={{ background: 'white', borderRadius: 20, padding: '1.25rem', boxShadow: '0 2px 12px rgba(26,60,110,0.08)', border: '1px solid #EBF2FF', marginBottom: '0.75rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
+                    <div style={{ width: 42, height: 42, borderRadius: 12, background: '#EBF2FF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Plane size={18} style={{ color: '#2251A3', transform: 'rotate(-45deg)' }} />
                     </div>
-                    
-                    <div className="flex justify-between items-center pt-2 border-t border-slate-700/50">
-                      <div className="flex items-center gap-2 text-slate-300 text-sm">
-                        <Clock size={16} />
-                        <span>{flight?.duration || "--"}</span>
-                      </div>
-                      <span className="text-xl font-bold">₹{price.toLocaleString()}</span>
+                    <div>
+                      <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '0.9rem', fontWeight: 700, color: '#1E293B' }}>{f?.airline || 'Unknown'}</p>
+                      <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '0.72rem', color: '#94A3B8' }}>{f?.flightNumber || f?.flight_number || 'N/A'}</p>
                     </div>
-                  </motion.div>
-                );
-              })}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '0.75rem', borderTop: '1px solid #F1F5F9' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <Clock size={14} style={{ color: '#94A3B8' }} />
+                      <span style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '0.78rem', color: '#475569' }}>{f?.duration || '--'}</span>
+                    </div>
+                    <span style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '1.2rem', fontWeight: 800, color: '#1A3C6E' }}>
+                      ₹{(f?.price || f?.price_inr || 0).toLocaleString()}
+                    </span>
+                  </div>
+                </motion.div>
+              ))}
             </motion.div>
           )}
         </AnimatePresence>
 
-        {flights && flights.length === 0 && !loading && (
-           <div className="mt-8 text-center">
-             <p className="text-slate-500 text-sm">No flights found for this route. Try a different date.</p>
-           </div>
+        {flights?.length === 0 && !loading && (
+          <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '0.85rem', color: '#94A3B8', textAlign: 'center', marginTop: '2rem' }}>No flights found. Try a different date.</p>
         )}
-        
         {!flights && !loading && (
-          <div className="mt-8 text-center">
-            <p className="text-slate-500 text-sm">Find the best deals for your journey ✈️</p>
-          </div>
+          <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '0.85rem', color: '#94A3B8', textAlign: 'center', marginTop: '2rem' }}>Search for available flights ✈️</p>
         )}
       </div>
     </div>
